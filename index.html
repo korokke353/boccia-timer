@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>ボッチャタイマー V28</title>
+    <style>
+        /* --- リセット & 基本設定 --- */
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; }
+        
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #222; color: white;
+            height: 100dvh; 
+            display: flex; flex-direction: column; overflow: hidden; user-select: none; 
+        }
+
+        .screen { display: none; height: 100%; width: 100%; flex-direction: column; }
+        .active { display: flex; }
+
+        /* --- 共通コンポーネント --- */
+        .header-btn { 
+            padding: 8px 10px; background: #555; color: white; border: none; border-radius: 5px; 
+            font-size: 0.8rem; cursor: pointer; white-space: nowrap; margin-left: 3px;
+        }
+        .tv-btn { background: #E91E63; font-weight: bold; }
+        .ext-win-btn { background: #2196F3; font-weight: bold; }
+        .fs-btn { background: #FF9800; font-weight: bold; color: #000; }
+        
+        .back-btn { font-size: 1.2rem; padding: 10px 40px; margin-bottom: 10px; background: #555; border: none; border-radius: 30px; color: white; cursor: pointer; }
+
+        /* --- 設定画面 --- */
+        #setup-screen { justify-content: flex-start; align-items: center; padding: 20px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        .input-group { margin-bottom: 15px; text-align: left; width: 90%; max-width: 350px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; color: #ccc; font-size: 0.9rem; }
+        input[type="text"], select { width: 100%; padding: 12px; font-size: 1rem; border-radius: 8px; border: none; background: #fff; }
+        .checkbox-group { display: flex; justify-content: space-between; align-items: center; background: #444; padding: 10px 15px; border-radius: 8px; margin-bottom: 15px; }
+        .checkbox-group label { margin: 0; cursor: pointer; color: white; }
+        input[type="checkbox"] { transform: scale(1.3); cursor: pointer; }
+        .start-btn { padding: 15px 40px; font-size: 1.2rem; background: #4CAF50; color: white; border: none; border-radius: 30px; cursor: pointer; margin-top: 10px; font-weight: bold; width: 100%; max-width: 350px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+
+        /* --- 対戦カード画面 --- */
+        #match-card-screen { background: #111; position: relative; }
+        .match-card-header { 
+            position: absolute; top: 10px; right: 10px; z-index: 10; 
+            display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; width: 95%;
+        }
+        .match-card-content { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; width: 100%; }
+        .vs-container { display: flex; align-items: center; justify-content: center; width: 100%; margin-bottom: 50px; }
+        .vs-team { width: 45%; text-align: center; font-size: clamp(2rem, 8vw, 5rem); font-weight: bold; word-break: break-word; padding: 0 10px; }
+        .vs-text { width: 10%; font-size: clamp(1.5rem, 5vw, 3rem); color: #888; font-style: italic; text-align: center; }
+        .red-text { color: #ff4d4d; }
+        .blue-text { color: #4d4dff; }
+        .match-start-btn { padding: 20px 60px; font-size: 2rem; background: #4CAF50; color: white; border: none; border-radius: 50px; cursor: pointer; font-weight: bold; box-shadow: 0 0 20px rgba(76, 175, 80, 0.5); animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+
+        /* --- 待機画面 --- */
+        .interval-screen { background-color: #111; }
+        .wait-header { height: 60px; display: flex; justify-content: flex-end; align-items: center; padding: 10px; background: transparent; gap: 5px; }
+        .wait-content { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .interval-title { font-size: clamp(1.5rem, 5vw, 2.5rem); color: #FFD700; margin-bottom: 20px; }
+        .interval-timer { font-size: 18vw; font-family: monospace; font-weight: bold; color: white; margin: 10px 0; padding: 0 20px; border-radius: 20px; transition: background 0.3s; }
+        .wait-btn-group { display: flex; flex-direction: column; gap: 15px; width: 80%; max-width: 300px; }
+        .wait-start-btn { padding: 15px; font-size: 1.2rem; background: #2196F3; color: white; border: none; border-radius: 30px; cursor: pointer; font-weight: bold; }
+        .skip-btn { padding: 12px; font-size: 1rem; background: #555; color: white; border: none; border-radius: 30px; cursor: pointer; }
+
+        /* --- 試合画面ヘッダー --- */
+        .game-header { 
+            flex: 0 0 auto; 
+            padding: 5px 10px; 
+            background: #333; 
+            display: flex; justify-content: space-between; align-items: center; 
+            z-index: 100; position: relative;
+            flex-wrap: wrap; 
+        }
+        .header-left, .header-right { display: flex; align-items: center; }
+        .end-display { font-size: clamp(1rem, 4vw, 1.5rem); font-weight: bold; margin: 0 5px; }
+
+        /* --- メインエリア --- */
+        .game-area { flex: 1; display: flex; overflow: hidden; position: relative; width: 100%; }
+        .team-panel { 
+            flex: 1; width: 50%; 
+            display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; 
+            padding: 5px; position: relative; transition: opacity 0.3s; min-height: 0; 
+        }
+        .red-team { background-color: #d32f2f; }
+        .blue-team { background-color: #1976D2; }
+        .active-turn { box-shadow: inset 0 0 30px rgba(0,0,0,0.6); border: 4px solid #fff; z-index: 10; }
+        .inactive-turn { opacity: 0.6; }
+
+        .team-name { font-size: clamp(1.2rem, 6vw, 2rem); font-weight: bold; color: white; text-shadow: 1px 1px 2px rgba(0,0,0,0.5); padding: 0 5px; word-break: break-all; width: 100%; text-align: center; }
+        
+        .timer-display { 
+            font-size: 14vw; 
+            font-family: monospace; font-weight: bold; background: rgba(0,0,0,0.2); 
+            padding: 0 10px; border-radius: 10px; letter-spacing: -2px; cursor: pointer; position: relative; 
+            line-height: 1.1; transition: background-color 0.3s; 
+        }
+        .timer-alert-flash { animation: bg-flash 0.5s 3; }
+        @keyframes bg-flash { 0% { background-color: rgba(0,0,0,0.2); } 50% { background-color: #FFD700; color: #000; } 100% { background-color: rgba(0,0,0,0.2); } }
+        .timer-hint { font-size: 0.7rem; position: absolute; bottom: -15px; left: 50%; transform: translateX(-50%); opacity: 0.7; width: 100%; white-space: nowrap; }
+
+        .score-control { display: flex; align-items: center; gap: 5px; background: rgba(0,0,0,0.1); padding: 5px 10px; border-radius: 15px; }
+        .score-val { font-size: 18vw; font-weight: bold; min-width: 50px; line-height: 1; }
+        .score-btn { width: 10vw; height: 10vw; max-width: 50px; max-height: 50px; font-size: 1.5rem; border: none; background: white; border-radius: 50%; color: #333; cursor: pointer; font-weight: bold; display: flex; align-items: center; justify-content: center; }
+        .timer-btn { padding: 10px 0; width: 80%; max-width: 150px; font-size: 1.1rem; background: rgba(255,255,255,0.9); border: none; border-radius: 20px; font-weight: bold; cursor: pointer; color: #333; box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+
+        /* === ★スマホ横表示（ランドスケープ）用レスポンシブ調整 === 
+           高さが600px以下（スマホ横）の場合に適用されるスタイル
+        */
+        @media (orientation: landscape) and (max-height: 600px) {
+            /* ヘッダーを極限まで薄く */
+            .game-header { padding: 2px 10px; min-height: 30px; }
+            .header-btn { padding: 2px 6px; font-size: 0.7rem; }
+            .end-display { font-size: 0.9rem; }
+
+            /* チームパネル内の配置を詰める */
+            .team-panel { justify-content: center; gap: 1vh; } /* 中央寄せ＆隙間小 */
+            
+            /* 文字サイズを高さ基準(vh)にして画面内に収める */
+            .team-name { font-size: 8vh; margin: 0; }
+            .timer-display { font-size: 25vh; padding: 0 5px; }
+            .timer-hint { display: none; } /* 狭いのでヒントは隠す */
+            
+            .score-control { padding: 0; background: transparent; }
+            .score-val { font-size: 15vh; min-width: 30px; }
+            .score-btn { width: 8vh; height: 8vh; font-size: 1rem; max-width: 40px; max-height: 40px; }
+            
+            .timer-btn { padding: 2px 0; font-size: 0.9rem; width: 50%; max-width: 120px; height: auto; }
+        }
+
+        /* --- モーダル --- */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); backdrop-filter: blur(5px); z-index: 9999; display: none; justify-content: center; align-items: center; flex-direction: column; }
+        .sys-msg-box { background: #333; padding: 30px; border-radius: 20px; width: 85%; max-width: 400px; text-align: center; border: 2px solid #555; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        .sys-msg-text { font-size: 1.3rem; margin-bottom: 30px; line-height: 1.5; white-space: pre-wrap; }
+        .sys-btn-group { display: flex; justify-content: space-around; gap: 10px; }
+        .sys-btn { flex: 1; padding: 15px; font-size: 1.1rem; border-radius: 10px; border: none; cursor: pointer; font-weight: bold; }
+        .sys-btn-yes { background: #4CAF50; color: white; }
+        .sys-btn-no { background: #666; color: white; }
+
+        .edit-title { font-size: 1.2rem; margin-bottom: 20px; }
+        .edit-display { font-size: 18vw; font-family: monospace; font-weight: bold; margin-bottom: 30px; }
+        .edit-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 30px; }
+        .edit-btn { padding: 15px 20px; font-size: 1rem; background: #444; color: white; border: 1px solid #777; border-radius: 10px; cursor: pointer; }
+        .edit-close-btn { padding: 15px 50px; font-size: 1.2rem; background: #4CAF50; color: white; border: none; border-radius: 30px; cursor: pointer; }
+
+        .winner-select-title { font-size: 1.5rem; margin-bottom: 40px; color: #FFD700; text-align: center; }
+        .winner-btn { width: 80%; max-width: 300px; padding: 20px; font-size: 1.5rem; margin-bottom: 20px; border: none; border-radius: 15px; cursor: pointer; font-weight: bold; color: white; }
+        .red-win-btn { background: #d32f2f; }
+        .blue-win-btn { background: #1976D2; }
+        .draw-btn { background: #555; }
+
+        /* --- 結果画面 --- */
+        #result-screen { justify-content: space-evenly; align-items: center; background: #111; padding: 10px 0; }
+        .result-title { font-size: min(5vw, 3vh); color: #FFD700; margin: 0; opacity: 0.8; }
+        .result-box { display: flex; width: 100%; justify-content: space-around; align-items: center; flex: 1; }
+        .result-team { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 48%; height: 80%; border-radius: 20px; transition: all 0.5s ease; border: 5px solid transparent; }
+        .result-name { font-size: min(10vw, 6vh); margin-bottom: 1vh; font-weight: bold; line-height: 1.1; text-align: center; word-break: break-word; }
+        .result-score { font-size: min(40vw, 35vh); font-weight: bold; line-height: 0.9; text-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        .winner-highlight { background: rgba(255, 215, 0, 0.1); border-color: #FFD700; box-shadow: 0 0 50px rgba(255, 215, 0, 0.4); transform: scale(1.05); z-index: 10; }
+        .winner-text { font-size: min(12vw, 8vh); color: #fff; font-weight: bold; margin: 10px 0; text-shadow: 0 0 15px gold; text-align: center; }
+
+        /* === 観戦モード === */
+        body.tv-mode .game-header { background: transparent; position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; padding-top: max(50px, 6vh); border: none; height: 0; }
+        body.tv-mode .normal-nav-btn, body.tv-mode .back-btn, body.tv-mode .match-card-header, body.tv-mode .match-start-btn { display: none !important; }
+        body.tv-mode .tv-toggle-btn { display: block; pointer-events: auto; background: rgba(233, 30, 99, 0.9); color: white; font-weight: bold; border: 2px solid white; border-radius: 20px; position: absolute; top: 15px; right: 15px; z-index: 300; padding: 10px 20px; font-size: 1rem; box-shadow: 0 4px 8px rgba(0,0,0,0.5); }
+        body.tv-mode.child-window .tv-toggle-btn { display: none !important; }
+        body.tv-mode .end-display { background: rgba(0,0,0,0.6); padding: 8px 30px; border-radius: 30px; margin: 0 auto; font-size: min(10vw, 5vh); color: #FFD700; pointer-events: none; white-space: nowrap; }
+        body.tv-mode .score-btn, body.tv-mode .timer-btn, body.tv-mode .timer-hint { display: none; }
+        body.tv-mode .score-control { background: transparent; padding: 0; }
+        body.tv-mode .team-panel { justify-content: center; gap: 0; }
+        body.tv-mode .team-name { font-size: min(12vw, 8vh); margin-top: 10vh; margin-bottom: 1vh; line-height: 1; }
+        body.tv-mode .timer-display { font-size: min(16vw, 25vh); margin-top: 0; pointer-events: none; text-shadow: 4px 4px 10px rgba(0,0,0,0.5); background: transparent; line-height: 0.9; }
+        body.tv-mode .score-val { font-size: min(30vw, 40vh); text-shadow: 4px 4px 10px rgba(0,0,0,0.5); line-height: 0.9; }
+
+    </style>
+</head>
+<body>
+
+    <div id="setup-screen" class="screen active">
+        <h2 style="margin-bottom: 20px;">ボッチャタイマー V28</h2>
+        <div class="input-group">
+            <div class="checkbox-group">
+                <label for="useWarmUp">試合前アップ (2分)</label>
+                <input type="checkbox" id="useWarmUp" checked>
+            </div>
+            <div class="checkbox-group">
+                <label for="useInterval">エンド間 1分計測</label>
+                <input type="checkbox" id="useInterval" checked>
+            </div>
+            <div class="checkbox-group">
+                <label for="useTieBreak">同点時タイブレーク</label>
+                <input type="checkbox" id="useTieBreak" checked>
+            </div>
+        </div>
+        <div class="input-group">
+            <label>エンド数 (セット数)</label>
+            <select id="setCount">
+                <option value="1">1 エンド</option>
+                <option value="2">2 エンド</option>
+                <option value="4" selected>4 エンド</option>
+                <option value="6">6 エンド</option>
+            </select>
+        </div>
+        <div class="input-group">
+            <label>持ち時間 (各チーム)</label>
+            <select id="timeLimit">
+                <option value="6">6 分</option>
+                <option value="5">5 分</option>
+                <option value="4.5">4 分 30 秒</option>
+                <option value="4" selected>4 分</option>
+                <option value="3.5">3 分 30 秒</option>
+                <option value="3">3 分</option>
+                <option value="2">2 分</option>
+                <option value="1">1 分</option>
+            </select>
+        </div>
+        <div class="input-group">
+            <label>赤チーム名</label>
+            <input type="text" id="redNameInput" value="RED">
+        </div>
+        <div class="input-group">
+            <label>青チーム名</label>
+            <input type="text" id="blueNameInput" value="BLUE">
+        </div>
+        <button class="start-btn" onclick="checkStart()">次へ (対戦カード)</button>
+    </div>
+
+    <div id="match-card-screen" class="screen">
+        <div class="match-card-header">
+            <button class="header-btn fs-btn normal-nav-btn" onclick="toggleFullScreen()">⛶ 全画面</button>
+            <button class="header-btn ext-win-btn normal-nav-btn" onclick="openTvWindow()">❐ 別窓</button>
+            <button class="header-btn tv-btn tv-toggle-btn" onclick="toggleTvMode()">画面切替</button>
+            <button class="header-btn normal-nav-btn" onclick="backToSetup(true)">← 設定へ</button>
+        </div>
+        <div class="match-card-content">
+            <div class="vs-container">
+                <div class="vs-team red-text" id="card-red-name">RED</div>
+                <div class="vs-text">VS</div>
+                <div class="vs-team blue-text" id="card-blue-name">BLUE</div>
+            </div>
+            <button class="match-start-btn" onclick="startFromMatchCard()">試合開始</button>
+        </div>
+    </div>
+
+    <div id="wait-screen" class="screen interval-screen">
+        <div class="wait-header">
+            <button class="header-btn fs-btn normal-nav-btn" onclick="toggleFullScreen()">⛶ 全画面</button>
+            <button class="header-btn ext-win-btn normal-nav-btn" onclick="openTvWindow()">❐ 別窓</button>
+            <button class="header-btn tv-btn tv-toggle-btn" onclick="toggleTvMode()">画面切替</button>
+        </div>
+        <div class="wait-content">
+            <div class="interval-title" id="wait-title">ウォーミングアップ</div>
+            <div class="interval-timer" id="wait-timer">2:00</div>
+            <div class="wait-btn-group">
+                <button class="wait-start-btn" id="wait-trigger-btn" onclick="startWaitTimer()">カウント開始 (Space)</button>
+                <button class="skip-btn" onclick="skipWait()">スキップして次へ</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-screen" class="screen">
+        <div class="game-header">
+            <div class="header-left">
+                <button class="header-btn normal-nav-btn" onclick="backToSetup(false)">設定</button>
+            </div>
+            <div class="end-display" id="endDisplay">第 <span id="currentEnd">1</span> / <span id="totalEnd">4</span> エンド</div>
+            <div class="header-right">
+                <button class="header-btn fs-btn normal-nav-btn" onclick="toggleFullScreen()">⛶</button>
+                <button class="header-btn ext-win-btn normal-nav-btn" onclick="openTvWindow()">❐ 別窓</button>
+                <button class="header-btn tv-btn tv-toggle-btn" onclick="toggleTvMode()">画面切替</button>
+                <button class="header-btn normal-nav-btn" onclick="handleNextButton()">次へ(Q)→</button>
+            </div>
+        </div>
+
+        <div class="game-area">
+            <div class="team-panel red-team" id="panel-red" onclick="toggleTimer('red')">
+                <div class="team-name" id="displayRedName">RED</div>
+                <div class="timer-display" id="timer-box-red" onclick="openTimeEdit(event, 'red')">
+                    <span id="timer-red">4:00</span>
+                    <div class="timer-hint">停止中にタップで修正</div>
+                </div>
+                <div class="score-control" onclick="event.stopPropagation()">
+                    <button class="score-btn" onclick="updateScore('red', -1)">－</button>
+                    <div class="score-val" id="score-red">0</div>
+                    <button class="score-btn" onclick="updateScore('red', 1)">＋</button>
+                </div>
+                <button class="timer-btn" id="btn-red">START (R)</button>
+            </div>
+            <div class="team-panel blue-team" id="panel-blue" onclick="toggleTimer('blue')">
+                <div class="team-name" id="displayBlueName">BLUE</div>
+                <div class="timer-display" id="timer-box-blue" onclick="openTimeEdit(event, 'blue')">
+                    <span id="timer-blue">4:00</span>
+                    <div class="timer-hint">停止中にタップで修正</div>
+                </div>
+                <div class="score-control" onclick="event.stopPropagation()">
+                    <button class="score-btn" onclick="updateScore('blue', -1)">－</button>
+                    <div class="score-val" id="score-blue">0</div>
+                    <button class="score-btn" onclick="updateScore('blue', 1)">＋</button>
+                </div>
+                <button class="timer-btn" id="btn-blue">START (B)</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="sys-msg-modal" class="modal-overlay">
+        <div class="sys-msg-box">
+            <div class="sys-msg-text" id="sys-msg-text">確認メッセージ</div>
+            <div class="sys-btn-group" id="sys-btn-group">
+                <button class="sys-btn sys-btn-no" onclick="closeSysModal()">キャンセル</button>
+                <button class="sys-btn sys-btn-yes" id="sys-btn-yes">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="time-edit-modal" class="modal-overlay" onclick="closeTimeEdit()">
+        <div class="edit-title"><span id="edit-team-name">RED</span> の時間修正</div>
+        <div class="edit-display" id="edit-timer-val">4:00</div>
+        <div class="edit-controls" onclick="event.stopPropagation()">
+            <button class="edit-btn" onclick="adjustTime(60)">+1分</button>
+            <button class="edit-btn" onclick="adjustTime(1)">+1秒</button>
+            <button class="edit-btn" onclick="adjustTime(-60)">-1分</button>
+            <button class="edit-btn" onclick="adjustTime(-1)">-1秒</button>
+        </div>
+        <button class="edit-close-btn" onclick="closeTimeEdit()">完了</button>
+    </div>
+
+    <div id="winner-select-modal" class="modal-overlay">
+        <div class="winner-select-title">タイブレーク終了<br>勝者を選択してください</div>
+        <button class="winner-btn red-win-btn" onclick="finishWithWinner('red')"><span id="win-btn-red-name">RED</span> の勝ち</button>
+        <button class="winner-btn blue-win-btn" onclick="finishWithWinner('blue')"><span id="win-btn-blue-name">BLUE</span> の勝ち</button>
+        <button class="winner-btn draw-btn" onclick="finishWithWinner('draw')">引き分けのまま終了</button>
+    </div>
+
+    <div id="result-screen" class="screen">
+        <div class="result-title">試合結果</div>
+        <div class="result-box">
+            <div class="result-team" id="res-box-red">
+                <div class="result-name" id="res-name-red" style="color:#ff4d4d">RED</div>
+                <div class="result-score" id="res-score-red" style="color:#ff4d4d">0</div>
+            </div>
+            <div class="result-team" id="res-box-blue">
+                <div class="result-name" id="res-name-blue" style="color:#4d4dff">BLUE</div>
+                <div class="result-score" id="res-score-blue" style="color:#4d4dff">0</div>
+            </div>
+        </div>
+        <div class="winner-text" id="winner-display">WINNER</div>
+        <button class="start-btn back-btn" onclick="backToSetup(false)">トップへ戻る</button>
+    </div>
+
+    <script>
+        let config = { totalEnds: 4, timeLimitSec: 240, redName: "RED", blueName: "BLUE", useWarmUp: true, useInterval: true, useTieBreak: true };
+        let state = { 
+            currentEnd: 1, redScore: 0, blueScore: 0, 
+            redTime: 240, blueTime: 240, 
+            activeTeam: null, timerInterval: null, 
+            isTvMode: false, 
+            waitTimerInterval: null, waitSec: 0, nextAction: null, 
+            editingTeam: null, isTieBreak: false 
+        };
+
+        let tvWindow = null;
+
+        document.addEventListener('keydown', function(e) {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+            const openModals = document.querySelectorAll('.modal-overlay');
+            for (let modal of openModals) {
+                if (window.getComputedStyle(modal).display !== 'none') return;
+            }
+            const key = e.key.toLowerCase();
+            const isGameScreen = document.getElementById('game-screen').classList.contains('active');
+            const isWaitScreen = document.getElementById('wait-screen').classList.contains('active');
+
+            if (key === 'r' && isGameScreen) toggleTimer('red');
+            if (key === 'b' && isGameScreen) toggleTimer('blue');
+            if (key === 'q' && isGameScreen) handleNextButton();
+            if (key === ' ' && isWaitScreen) { e.preventDefault(); startWaitTimer(); }
+        });
+
+        function toggleFullScreen() {
+            if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                if (document.documentElement.requestFullscreen) {
+                    document.documentElement.requestFullscreen();
+                } else if (document.documentElement.webkitRequestFullscreen) {
+                    document.documentElement.webkitRequestFullscreen();
+                }
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                }
+            }
+        }
+
+        function showConfirm(text, onYes) {
+            document.getElementById('sys-msg-text').innerHTML = text;
+            document.getElementById('sys-btn-yes').onclick = function() { closeSysModal(); onYes(); };
+            document.querySelector('.sys-btn-no').style.display = 'inline-block';
+            document.getElementById('sys-msg-modal').style.display = 'flex';
+        }
+        function showAlert(text) {
+            document.getElementById('sys-msg-text').innerHTML = text;
+            document.getElementById('sys-btn-yes').onclick = function() { closeSysModal(); };
+            document.querySelector('.sys-btn-no').style.display = 'none';
+            document.getElementById('sys-msg-modal').style.display = 'flex';
+        }
+        function closeSysModal() { document.getElementById('sys-msg-modal').style.display = 'none'; }
+
+        function resetAllTimers() {
+            if(state.timerInterval) clearInterval(state.timerInterval);
+            if(state.waitTimerInterval) clearInterval(state.waitTimerInterval);
+            state.timerInterval = null;
+            state.waitTimerInterval = null;
+            state.activeTeam = null;
+        }
+
+        function checkStart() {
+            resetAllTimers();
+            config.totalEnds = parseInt(document.getElementById('setCount').value);
+            config.timeLimitSec = parseFloat(document.getElementById('timeLimit').value) * 60;
+            config.redName = document.getElementById('redNameInput').value || "RED";
+            config.blueName = document.getElementById('blueNameInput').value || "BLUE";
+            config.useWarmUp = document.getElementById('useWarmUp').checked;
+            config.useInterval = document.getElementById('useInterval').checked;
+            config.useTieBreak = document.getElementById('useTieBreak').checked;
+
+            document.getElementById('card-red-name').innerText = config.redName;
+            document.getElementById('card-blue-name').innerText = config.blueName;
+            showScreen('match-card-screen');
+        }
+
+        function startFromMatchCard() {
+            if (config.useWarmUp) startWaitMode("ウォーミングアップ (2分)", 120, startGame);
+            else startGame();
+        }
+
+        function startGame() {
+            resetAllTimers();
+            document.getElementById('totalEnd').innerText = config.totalEnds;
+            document.getElementById('displayRedName').innerText = config.redName;
+            document.getElementById('displayBlueName').innerText = config.blueName;
+            document.getElementById('win-btn-red-name').innerText = config.redName;
+            document.getElementById('win-btn-blue-name').innerText = config.blueName;
+            state.currentEnd = 1; state.redScore = 0; state.blueScore = 0;
+            state.redTime = config.timeLimitSec; state.blueTime = config.timeLimitSec;
+            state.isTieBreak = false;
+            updateDisplay(); updateActiveStyle();
+            showScreen('game-screen');
+        }
+
+        function startWaitMode(title, seconds, callbackAction) {
+            resetAllTimers();
+            state.waitSec = seconds;
+            state.nextAction = callbackAction;
+            document.getElementById('wait-title').innerText = title;
+            document.getElementById('wait-trigger-btn').style.display = "block";
+            document.getElementById('wait-timer').classList.remove('timer-alert-flash');
+            updateWaitDisplay();
+            showScreen('wait-screen');
+            syncWaitToTv(formatTime(state.waitSec));
+        }
+
+        function startWaitTimer() {
+            if(state.waitTimerInterval) return;
+            document.getElementById('wait-trigger-btn').style.display = "none";
+            state.waitTimerInterval = setInterval(() => {
+                state.waitSec--;
+                updateWaitDisplay();
+                if (state.waitSec === 15) triggerAlert(document.getElementById('wait-timer'));
+                if(state.waitSec <= 0) skipWait();
+            }, 1000);
+        }
+
+        function updateWaitDisplay() {
+            let t = formatTime(state.waitSec);
+            document.getElementById('wait-timer').innerText = t;
+            syncWaitToTv(t);
+        }
+
+        function skipWait() {
+            resetAllTimers();
+            if(state.nextAction) state.nextAction();
+        }
+
+        function handleNextButton() {
+            if (state.isTieBreak) { openWinnerSelect(); return; }
+            if (state.currentEnd < config.totalEnds) {
+                showConfirm("このエンドを終了して次へ進みますか？<br><span style='font-size:0.8em'>(持ち時間はリセットされます)</span>", () => {
+                    if (config.useInterval) startWaitMode("エンド間インターバル (1分)", 60, nextEndProcess);
+                    else nextEndProcess();
+                });
+            } else {
+                if (state.redScore === state.blueScore && config.useTieBreak) {
+                    showConfirm("試合終了。同点です。<br>タイブレーク（1分間）を行いますか？", () => {
+                        startTieBreak();
+                    });
+                } else {
+                    showConfirm("試合を終了して結果を表示しますか？", () => {
+                        showResult();
+                    });
+                }
+            }
+        }
+
+        function nextEndProcess() {
+            state.currentEnd++;
+            state.redTime = config.timeLimitSec;
+            state.blueTime = config.timeLimitSec;
+            updateDisplay();
+            showScreen('game-screen');
+        }
+
+        function startTieBreak() {
+            state.isTieBreak = true;
+            state.redTime = 60; state.blueTime = 60;
+            let displayHtml = "<span style='color:#FFD700'>タイブレーク</span>";
+            document.getElementById('endDisplay').innerHTML = displayHtml;
+            updateDisplay();
+            if(tvWindow && !tvWindow.closed) tvWindow.document.getElementById('endDisplay').innerHTML = displayHtml;
+            showAlert("タイブレークを開始します。<br>両チームの持ち時間を1分に設定しました。");
+        }
+        function openWinnerSelect() { resetAllTimers(); document.getElementById('winner-select-modal').style.display = 'flex'; }
+        function finishWithWinner(winner) { document.getElementById('winner-select-modal').style.display = 'none'; showResult(winner); }
+
+        function showResult(manualWinner = null) {
+            resetAllTimers();
+            document.getElementById('res-name-red').innerText = config.redName;
+            document.getElementById('res-score-red').innerText = state.redScore;
+            document.getElementById('res-name-blue').innerText = config.blueName;
+            document.getElementById('res-score-blue').innerText = state.blueScore;
+            let winText = "";
+            let winnerSide = "draw";
+            if (manualWinner) {
+                winnerSide = manualWinner;
+                if (manualWinner === 'red') winText = config.redName + " WIN! (TB)";
+                else if (manualWinner === 'blue') winText = config.blueName + " WIN! (TB)";
+                else winText = "DRAW (TB)";
+            } else {
+                if (state.redScore > state.blueScore) { winnerSide = 'red'; winText = config.redName + " WIN!"; }
+                else if (state.blueScore > state.redScore) { winnerSide = 'blue'; winText = config.blueName + " WIN!"; }
+                else winText = "DRAW";
+            }
+            document.getElementById('winner-display').innerText = winText;
+            applyWinnerStyle(document, winnerSide);
+            showScreen('result-screen');
+            if(tvWindow && !tvWindow.closed) {
+                let doc = tvWindow.document;
+                doc.getElementById('res-name-red').innerText = config.redName;
+                doc.getElementById('res-score-red').innerText = state.redScore;
+                doc.getElementById('res-name-blue').innerText = config.blueName;
+                doc.getElementById('res-score-blue').innerText = state.blueScore;
+                doc.getElementById('winner-display').innerText = winText;
+                applyWinnerStyle(doc, winnerSide);
+                doc.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+                doc.getElementById('result-screen').classList.add('active');
+            }
+        }
+
+        function applyWinnerStyle(doc, winnerSide) {
+            const redBox = doc.getElementById('res-box-red');
+            const blueBox = doc.getElementById('res-box-blue');
+            if(!redBox || !blueBox) return;
+            redBox.classList.remove('winner-highlight');
+            blueBox.classList.remove('winner-highlight');
+            if (winnerSide === 'red') redBox.classList.add('winner-highlight');
+            else if (winnerSide === 'blue') blueBox.classList.add('winner-highlight');
+        }
+
+        function updateScore(team, delta) {
+            if (team === 'red') state.redScore = Math.max(0, state.redScore + delta);
+            else state.blueScore = Math.max(0, state.blueScore + delta);
+            updateDisplay();
+        }
+
+        function triggerAlert(element) {
+            element.classList.remove('timer-alert-flash');
+            void element.offsetWidth;
+            element.classList.add('timer-alert-flash');
+        }
+
+        function toggleTimer(team) {
+            if (state.editingTeam) return;
+            if (state.activeTeam === team) { resetAllTimers(); updateActiveStyle(); return; }
+            resetAllTimers();
+            state.activeTeam = team;
+            updateActiveStyle();
+            state.timerInterval = setInterval(() => {
+                let currentTime;
+                if (state.activeTeam === 'red') { 
+                    if (state.redTime > 0) state.redTime--; 
+                    currentTime = state.redTime;
+                } else { 
+                    if (state.blueTime > 0) state.blueTime--; 
+                    currentTime = state.blueTime;
+                }
+                updateDisplay();
+                if (currentTime === 60 || currentTime === 30 || currentTime === 10) {
+                    let targetId = state.activeTeam === 'red' ? 'timer-box-red' : 'timer-box-blue';
+                    triggerAlert(document.getElementById(targetId));
+                }
+                if ((state.activeTeam === 'red' && state.redTime <= 0) || (state.activeTeam === 'blue' && state.blueTime <= 0)) {
+                    resetAllTimers(); showAlert("時間切れ！"); updateActiveStyle();
+                }
+            }, 1000);
+        }
+
+        function openTimeEdit(e, team) {
+            e.stopPropagation();
+            if (state.activeTeam !== null) return;
+            state.editingTeam = team;
+            document.getElementById('edit-team-name').innerText = (team === 'red' ? config.redName : config.blueName);
+            document.getElementById('edit-timer-val').innerText = formatTime(team === 'red' ? state.redTime : state.blueTime);
+            document.getElementById('time-edit-modal').style.display = "flex";
+        }
+        function adjustTime(delta) {
+            if (!state.editingTeam) return;
+            let newTime = (state.editingTeam === 'red' ? state.redTime : state.blueTime) + delta;
+            if (newTime < 0) newTime = 0;
+            if (state.editingTeam === 'red') state.redTime = newTime; else state.blueTime = newTime;
+            document.getElementById('edit-timer-val').innerText = formatTime(newTime);
+            updateDisplay();
+        }
+        function closeTimeEdit() { document.getElementById('time-edit-modal').style.display = "none"; state.editingTeam = null; }
+
+        function formatTime(sec) {
+            let m = Math.floor(sec / 60);
+            let s = sec % 60;
+            return `${m}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function updateDisplay() {
+            let endText = `第 <span id="currentEnd">${state.currentEnd}</span> / <span id="totalEnd">${config.totalEnds}</span> エンド`;
+            if (state.isTieBreak) endText = "<span style='color:#FFD700'>タイブレーク</span>";
+            document.getElementById('endDisplay').innerHTML = endText;
+            document.getElementById('score-red').innerText = state.redScore;
+            document.getElementById('score-blue').innerText = state.blueScore;
+            document.getElementById('timer-red').innerText = formatTime(state.redTime);
+            document.getElementById('timer-blue').innerText = formatTime(state.blueTime);
+            syncToTv();
+        }
+
+        function updateActiveStyle() {
+            applyActiveStyle(document);
+            if(tvWindow && !tvWindow.closed) applyActiveStyle(tvWindow.document);
+        }
+
+        function applyActiveStyle(doc) {
+            const redPanel = doc.getElementById('panel-red');
+            const bluePanel = doc.getElementById('panel-blue');
+            const redBtn = doc.getElementById('btn-red');
+            const blueBtn = doc.getElementById('btn-blue');
+            if(!redPanel) return;
+            redPanel.classList.remove('active-turn', 'inactive-turn');
+            bluePanel.classList.remove('active-turn', 'inactive-turn');
+            if (state.activeTeam === 'red') {
+                redPanel.classList.add('active-turn'); bluePanel.classList.add('inactive-turn');
+                redBtn.innerText = "STOP"; blueBtn.innerText = "START";
+                redBtn.style.color = "#d32f2f"; blueBtn.style.color = "#333";
+            } else if (state.activeTeam === 'blue') {
+                bluePanel.classList.add('active-turn'); redPanel.classList.add('inactive-turn');
+                blueBtn.innerText = "STOP"; redBtn.innerText = "START";
+                blueBtn.style.color = "#1976D2"; redBtn.style.color = "#333";
+            } else {
+                redBtn.innerText = "START"; blueBtn.innerText = "START";
+                redBtn.style.color = "#333"; blueBtn.style.color = "#333";
+            }
+        }
+
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+            if (tvWindow && !tvWindow.closed) {
+                const childDoc = tvWindow.document;
+                childDoc.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+                if (childDoc.getElementById(screenId)) {
+                    childDoc.getElementById(screenId).classList.add('active');
+                }
+            }
+        }
+
+        function backToSetup(skipConfirm) {
+            resetAllTimers();
+            const doBack = () => {
+                showScreen('setup-screen');
+                if(state.isTvMode) toggleTvMode();
+                if(tvWindow && !tvWindow.closed) { tvWindow.close(); tvWindow = null; }
+            };
+            if(skipConfirm) doBack();
+            else showConfirm("設定画面に戻りますか？<br><span style='font-size:0.8em'>現在のデータはリセットされます。</span>", doBack);
+        }
+
+        function toggleTvMode() {
+            state.isTvMode = !state.isTvMode;
+            const btn = document.querySelector('.tv-toggle-btn');
+            if (state.isTvMode) { 
+                document.body.classList.add('tv-mode'); 
+                btn.innerText = "↩ 編集に戻る";
+            } else { 
+                document.body.classList.remove('tv-mode'); 
+                btn.innerText = "画面切替";
+            }
+        }
+
+        function openTvWindow() {
+            if(tvWindow && !tvWindow.closed) { tvWindow.focus(); return; }
+            tvWindow = window.open('', 'BocciaTV', 'width=1280,height=720');
+            if(!tvWindow) { showAlert("ポップアップがブロックされました。許可してください。"); return; }
+            tvWindow.document.write(document.documentElement.outerHTML);
+            tvWindow.document.close();
+            tvWindow.onload = function() {
+                tvWindow.document.body.classList.add('tv-mode');
+                tvWindow.document.body.classList.add('child-window');
+                let style = tvWindow.document.createElement('style');
+                style.innerHTML = ".normal-nav-btn, .match-start-btn { display: none !important; }"; 
+                tvWindow.document.head.appendChild(style);
+                
+                let activeId = document.querySelector('.screen.active').id;
+                if(activeId === 'setup-screen') activeId = 'game-screen';
+                tvWindow.document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+                tvWindow.document.getElementById(activeId).classList.add('active');
+                
+                syncToTv();
+                if(activeId === 'match-card-screen') {
+                    tvWindow.document.getElementById('card-red-name').innerText = config.redName;
+                    tvWindow.document.getElementById('card-blue-name').innerText = config.blueName;
+                }
+                else if(activeId === 'wait-screen') {
+                    tvWindow.document.getElementById('wait-timer').innerText = formatTime(state.waitSec);
+                    tvWindow.document.getElementById('wait-trigger-btn').style.display = 'none';
+                    tvWindow.document.querySelector('.skip-btn').style.display = 'none';
+                    tvWindow.document.querySelector('.ext-win-btn').style.display = 'none';
+                }
+            };
+        }
+
+        function syncToTv() {
+            if(tvWindow && !tvWindow.closed) {
+                let doc = tvWindow.document;
+                doc.getElementById('displayRedName').innerText = config.redName;
+                doc.getElementById('displayBlueName').innerText = config.blueName;
+                doc.getElementById('score-red').innerText = state.redScore;
+                doc.getElementById('score-blue').innerText = state.blueScore;
+                doc.getElementById('timer-red').innerText = formatTime(state.redTime);
+                doc.getElementById('timer-blue').innerText = formatTime(state.blueTime);
+                doc.getElementById('endDisplay').innerHTML = document.getElementById('endDisplay').innerHTML;
+                if(doc.getElementById('card-red-name')) doc.getElementById('card-red-name').innerText = config.redName;
+                if(doc.getElementById('card-blue-name')) doc.getElementById('card-blue-name').innerText = config.blueName;
+                applyActiveStyle(doc);
+            }
+        }
+
+        function syncWaitToTv(timeText) {
+            if(tvWindow && !tvWindow.closed) {
+                let doc = tvWindow.document;
+                if(!doc.getElementById('wait-screen').classList.contains('active')) {
+                    doc.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+                    doc.getElementById('wait-screen').classList.add('active');
+                }
+                doc.getElementById('wait-title').innerText = document.getElementById('wait-title').innerText;
+                doc.getElementById('wait-timer').innerText = timeText;
+                doc.getElementById('wait-trigger-btn').style.display = 'none';
+                doc.querySelector('.skip-btn').style.display = 'none';
+                doc.querySelector('.ext-win-btn').style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>
